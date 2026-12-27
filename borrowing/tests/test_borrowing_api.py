@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -78,7 +79,14 @@ class AuthenticatedUserBorrowingApiTests(TestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["user_email"], self.user.email)
 
-    def test_create_borrowing_success_and_inventory_decreased(self):
+    @patch("borrowing.views.send_telegram_message")
+    @patch("payment.stripe_helper.stripe.checkout.Session.create")
+    def test_create_borrowing_success_and_inventory_decreased(
+        self, mock_session_create, mock_telegram
+    ):
+        mock_session_create.return_value = MagicMock(
+            id="cs_test_123", url="https://checkout.stripe.com/test"
+        )
         book = sample_book(inventory=3)
         payload = {
             "book": book.id,
@@ -94,6 +102,8 @@ class AuthenticatedUserBorrowingApiTests(TestCase):
         borrowing = Borrowing.objects.get(id=response.data["id"])
         self.assertEqual(borrowing.user, self.user)
         self.assertEqual(borrowing.book, book)
+        self.assertEqual(borrowing.payments.count(), 1)
+        mock_session_create.assert_called_once()
 
     def test_create_borrowing_out_of_stock_fails(self):
         book = sample_book(inventory=0)
