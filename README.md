@@ -1,96 +1,76 @@
-# 📚 Library Service API
+# Library Service API
 
-A modern RESTful API for online book borrowing management, automated Telegram notifications, and Stripe Checkout payment processing.
+REST API for a library: book stock, borrowings, Stripe payments, late fines and Telegram notifications.
 
-The system replaces manual paper-based library records by managing book inventory, tracking loan periods, computing fines for late returns, and handling payments securely.
+## Features
 
----
+- Book catalogue with stock: borrowing takes a copy, returning puts it back
+- Borrowings with due dates; users see their own, staff can filter by user and status
+- Stripe Checkout session for every borrowing
+- Late returns create a fine: `overdue days × daily fee × 2`
+- A book can't be returned while a payment is pending
+- Telegram messages about new borrowings, returns, payments and fines
+- Management command that reports overdue borrowings
+- Email login with JWT, Swagger and ReDoc documentation
 
-## 🚀 Key Features
+## Tech stack
 
-* **Books Service:** Full CRUD operations, inventory tracking (availability checks, automatic stock decrement/increment).
-* **Users Service:** Custom user model (email-based authentication), JWT token authentication, profile management.
-* **Borrowing Management:**
-  * Borrowing creation with real-time stock validation.
-  * Automatic Stripe Checkout session generation upon borrowing.
-  * Active status and user ID filtering for administrators.
-  * Book return action with automatic inventory release and fine generation on overdue returns.
-* **Payment Service (Stripe Integration):**
-  * Automated payment session creation (`PAYMENT` and `FINE` types).
-  * Webhook-less callback verification via `success` and `cancel` endpoints.
-  * Fine calculation formula: `overdue_days * daily_fee * FINE_MULTIPLIER`.
-  * In-depth nesting of payment history inside borrowing details.
-* **Notifications Service (Telegram Bot):**
-  * Real-time notifications on new borrowings created (with Stripe payment link).
-  * Notifications on successful payments and late return fines.
-  * Management command for daily checking and notifying about overdue loans.
-* **API Documentation:** OpenAPI 3.0 schema generation with interactive Swagger UI and Redoc via `drf-spectacular`.
-* **Testing & Quality Assurance:** Over 80% test coverage using `coverage` with isolated unit and API tests.
+Python 3.12 · Django 6 · Django REST Framework · SQLite · Stripe · Telegram Bot API · Simple JWT · drf-spectacular
 
----
+## Run locally
 
-## 🛠 Tech Stack
+Requires Python 3.12 or newer.
 
-* **Backend:** Python 3.12+, Django 5.x / 6.x, Django REST Framework (DRF)
-* **Authentication:** `djangorestframework-simplejwt`
-* **Payment Gateway:** Stripe API SDK
-* **Notifications:** Telegram Bot API
-* **API Documentation:** `drf-spectacular` (Swagger UI & Redoc)
-* **Database:** PostgreSQL (production / Docker) / SQLite (development)
-* **Code Quality & Testing:** `coverage`, `unittest`, `unittest.mock`
-
----
-
-## ⚙️ Installation & Local Setup
-
-### 1. Clone the repository
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/library-service.git
-cd library-service
-
-2. Set up virtual environment
+git clone https://github.com/AdekWhat1/drf-library-practice.git
+cd drf-library-practice
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
-
-3. Install dependencies
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-4. Configure environment variablesCreate a .env file in the project root based on .env.sample:
 cp .env.sample .env
-Fill in the credentials:STRIPE_PUBLISHABLE_KEY & STRIPE_SECRET_KEY (from Stripe Dashboard Test Mode)
-TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (from Telegram BotFather and Chat ID bot)
+```
 
-5. Apply database migrations
+In `.env`, set `DEBUG=True`, any `DJANGO_SECRET_KEY` and your Stripe **test** keys. The Telegram variables are optional: leave them empty to turn notifications off.
+
+```bash
 python manage.py migrate
-
-6. Populate database & create adminBash# Populate initial books sample data:
 python manage.py populate_db
-# Create superuser:
 python manage.py createsuperuser
-
-7. Run the development server
 python manage.py runserver
-The API will be available at http://127.0.0.1:8000/.
+```
 
-📖 API Documentation & Endpoints
-Once the server is running, explore and test the endpoints via interactive docs:
-Swagger UI: http://127.0.0.1:8000/api/doc/swagger/
-Redoc: http://127.0.0.1:8000/api/doc/redoc/
+| Page | URL |
+| --- | --- |
+| Swagger | http://127.0.0.1:8000/api/doc/swagger/ |
+| ReDoc | http://127.0.0.1:8000/api/doc/redoc/ |
+| Admin | http://127.0.0.1:8000/admin/ |
 
-💳 Stripe Testing Credentials
-To test payments in Stripe Checkout test mode:
-Card Number: 4242 4242 4242 4242
-Expiration Date: Any valid future date (e.g. 12/28)
-CVC: Any 3 digits (e.g. 123)
-ZIP / Postal code: Any valid zip code
+To pay in test mode, use card `4242 4242 4242 4242` with any future date and any CVC.
 
-🧪 Testing & Code Coverage
-Run the test suite with coverage report:
+## API
+
+| Endpoint | Description |
+| --- | --- |
+| `/api/users/register/`, `/api/users/me/`, `/api/users/token/` | Account and JWT tokens |
+| `/api/books/` | Books |
+| `/api/borrowings/` | Borrowings; filters `is_active`, `user_id` (staff) |
+| `/api/borrowings/{id}/return/` | Return a book |
+| `/api/payments/` | Payments |
+| `/api/payments/success/?session_id=...` | Check the session in Stripe and mark the payment as paid |
+
+Send the access token in the header: `Authorization: Bearer <token>`.
+
+To report overdue borrowings, run `python manage.py check_overdue_borrowings`, for example daily from cron.
+
+## Tests
+
+```bash
 coverage run manage.py test
 coverage report
-To generate an interactive HTML coverage report:
-coverage html
-# Open htmlcov/index.html in your browser
+```
+
+Stripe and Telegram are mocked, so no keys or network are needed.
+
+## Next step
+
+The success endpoint requires a JWT, so a plain browser redirect from Stripe can't confirm a payment. A Stripe webhook will replace it.
